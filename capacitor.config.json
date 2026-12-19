@@ -1,0 +1,8 @@
+{
+  "appId": "com.pandemonium.metatron",
+  "appName": "Metatron Cube",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
