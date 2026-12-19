@@ -1,9 +1,7 @@
 name: Build Metatron APK
-
 on:
   push:
     branches: [ main ]
-
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -21,6 +19,12 @@ jobs:
           npm install
           npx cap add android
           npx cap sync android
+      - name: Set Custom Icon
+        run: |
+          if [ -f "icon.png" ]; then
+            rm -rf android/app/src/main/res/mipmap-anydpi-v26
+            find android/app/src/main/res -name "ic_launcher*.png" -exec cp icon.png {} \;
+          fi
       - name: Build Debug APK
         run: |
           cd android

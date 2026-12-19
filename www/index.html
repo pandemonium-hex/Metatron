@@ -156,6 +156,74 @@ function renderUI(){
   const bRst=mk('button','rst',g5);bRst.textContent=t.rst;
   bRst.onclick=()=>{S.nodes.clear();S.frz=false;draw();analyze();updDrone();updMix();renderUI()};
 }
+let recOn=false,recNode=null,recL=[],recR=[],recSec=0,recInt=null,wavBlob=null;
+function togRec(){
+  if(!AC){initAudio();if(AC.state==='suspended')AC.resume()}
+  if(!recOn){
+    recL=[];recR=[];recSec=0;recOn=true;
+    recNode=AC.createScriptProcessor(4096,2,2);
+    recNode.onaudioprocess=e=>{if(!recOn)return;recL.push(new Float32Array(e.inputBuffer.getChannelData(0)));recR.push(new Float32Array(e.inputBuffer.getChannelData(1)))};
+    const m=AC.createGain();m.gain.value=0;
+    const oldDst=AC.destination;
+    revG.connect(recNode);hpfN.connect(recNode);recNode.connect(m);m.connect(oldDst);
+    recInt=setInterval(()=>{recSec++;renderUI()},1000);
+    renderUI();
+  }else{
+    recOn=false;clearInterval(recInt);
+    if(recNode){try{recNode.disconnect()}catch(e){}}
+    wavBlob=buildWav(recL,recR,AC.sampleRate);
+    renderUI();openSaveModal();
+  }
+}
+function buildWav(chL,chR,sr){
+  let len=chL.reduce((a,b)=>a+b.length,0);
+  let buf=new ArrayBuffer(44+len*4),v=new DataView(buf);
+  const ws=(o,s)=>{for(let i=0;i<s.length;i++)v.setUint8(o+i,s.charCodeAt(i))};
+  ws(0,'RIFF');v.setUint32(4,36+len*4,true);ws(8,'WAVE');ws(12,'fmt ');
+  v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,2,true);
+  v.setUint32(24,sr,true);v.setUint32(28,sr*4,true);v.setUint16(32,4,true);v.setUint16(34,16,true);
+  ws(36,'data');v.setUint32(40,len*4,true);
+  let off=44;
+  for(let b=0;b<chL.length;b++){
+    for(let i=0;i<chL[b].length;i++){
+      let l=Math.max(-1,Math.min(1,chL[b][i])),r=Math.max(-1,Math.min(1,chR[b][i]));
+      v.setInt16(off,l<0?l*0x8000:l*0x7FFF,true);
+      v.setInt16(off+2,r<0?r*0x8000:r*0x7FFF,true);
+      off+=4;
+    }
+  }
+  return new Blob([buf],{type:'audio/wav'});
+}
+function openSaveModal(){
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  const fn=`Metatron_${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}.wav`;
+  const ov=mk('div',0,document.body);ov.id='savMod';
+  ov.style.cssText='position:fixed;inset:0;background:rgba(5,4,13,.85);display:flex;align-items:center;justify-content:center;z-index:99;padding:16px';
+  const bx=mk('div',0,ov);
+  bx.style.cssText='width:100%;max-width:360px;background:linear-gradient(145deg,#1a0c18,#100b26);border:1px solid #f72585;border-radius:16px;padding:16px;box-shadow:0 0 25px rgba(247,37,133,.4)';
+  const hd=mk('div',0,bx);hd.textContent='Save Recording';hd.style.cssText='font-size:16px;font-weight:800;color:#fee440;margin-bottom:12px';
+  const l1=mk('div','lbl',bx);l1.textContent='Save Path';
+  const i1=mk('input',0,bx);i1.value='Download';i1.style.cssText='width:100%;margin:4px 0 10px;padding:8px;border-radius:8px;background:#0a071a;border:1px solid #7209b7;color:#00f5d4;font-size:12px';
+  const l2=mk('div','lbl',bx);l2.textContent='File Name';
+  const i2=mk('input',0,bx);i2.value=fn;i2.style.cssText='width:100%;margin:4px 0 14px;padding:8px;border-radius:8px;background:#0a071a;border:1px solid #7209b7;color:#fff;font-size:12px';
+  const row=mk('div','grid3',bx);
+  const bC=mk('button','rst',row);bC.textContent='Cancel';bC.style.padding='8px';bC.onclick=()=>ov.remove();
+  const bP=mk('button',0,row);bP.textContent='System Picker';bP.style.padding='8px';
+  bP.onclick=async()=>{if(window.showSaveFilePicker){try{const h=await showSaveFilePicker({suggestedName:i2.value});const w=await h.createWritable();await w.write(wavBlob);await w.close();ov.remove()}catch(e){}}else{dlWav(i2.value);ov.remove()}};
+  const bS=mk('button','pwr on',row);bS.textContent='Save';bS.style.padding='8px';
+  bS.onclick=()=>{dlWav(i2.value);ov.remove()};
+}
+function dlWav(name){if(!wavBlob)return;const u=URL.createObjectURL(wavBlob),a=document.createElement('a');a.href=u;a.download=name||'Metatron.wav';a.click();setTimeout(()=>URL.revokeObjectURL(u),2000)}
+const _oldRender=renderUI;
+renderUI=function(){
+  _oldRender();
+  const hdr=document.querySelector('.hdr');
+  if(hdr&&!document.getElementById('recBtn')){
+    const rb=mk('button',recOn?'frz-on':'',hdr);rb.id='recBtn';
+    rb.textContent=recOn?('● '+recSec+'s'):'● Record WAV';
+    rb.onclick=togRec;
+  }
+};
 draw();analyze();renderUI();
 </script>
 </body>
