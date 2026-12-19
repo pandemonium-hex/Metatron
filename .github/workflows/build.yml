@@ -19,12 +19,13 @@ jobs:
           npm install
           npx cap add android
           npx cap sync android
-      - name: Set Custom Icon
+      - name: Set Icon & Permissions
         run: |
           if [ -f "icon.png" ]; then
             rm -rf android/app/src/main/res/mipmap-anydpi-v26
             find android/app/src/main/res -name "ic_launcher*.png" -exec cp icon.png {} \;
           fi
+          sed -i 's/<application/<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"\/><application/' android/app/src/main/AndroidManifest.xml
       - name: Build Debug APK
         run: |
           cd android
